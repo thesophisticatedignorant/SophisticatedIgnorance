@@ -39,6 +39,11 @@
     ],
     "redirects": [
       {
+        "source": "/shop/",
+        "destination": "/shop",
+        "type": 301
+      },
+      {
         "source": "/password",
         "destination": "/",
         "type": 301

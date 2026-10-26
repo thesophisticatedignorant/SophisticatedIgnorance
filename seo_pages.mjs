@@ -6,6 +6,8 @@
   indexing them. This writes dist/shop.html and dist/shop/<tier>.html (served at the clean
   addresses by "cleanUrls" in firebase.json), each a copy of the built index.html with its own
   title, description, canonical, card, JSON-LD and noscript copy. The app still boots from it.
+  The shop rewrites the address to /shop/<product> while scrolling, so Google finds those too;
+  each product gets a page of its own, and the sitemap is rebuilt to list them all.
 
   Tier copy comes from src/data/catalogue.jsx, so edit the catalogue, not the output.
 */
@@ -66,17 +68,25 @@ function setTag(html, re, tag, what) {
   return html.replace(re, () => tag);
 }
 
-function writePage(template, { file, url, title, description, ld, body }) {
+function writePage(template, { file, url, canonical = url, title, description, image, ld, body }) {
   let html = template;
   html = setTag(html, /<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`, "title");
   html = setTag(html, /<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${esc(description)}" />`, "description");
-  html = setTag(html, /<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${url}" />`, "canonical");
+  html = setTag(html, /<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${canonical}" />`, "canonical");
   html = setTag(html, /<meta property="og:url" content="[^"]*" \/>/, `<meta property="og:url" content="${url}" />`, "og:url");
   html = setTag(html, /<meta property="og:title" content="[^"]*" \/>/, `<meta property="og:title" content="${esc(title)}" />`, "og:title");
   html = setTag(html, /<meta name="twitter:title" content="[^"]*" \/>/, `<meta name="twitter:title" content="${esc(title)}" />`, "twitter:title");
   for (const k of ["og:description", "twitter:description"]) {
     const attr = k.startsWith("og:") ? "property" : "name";
     html = setTag(html, new RegExp(`<meta ${attr}="${k}" content="[^"]*" />`), `<meta ${attr}="${k}" content="${esc(description)}" />`, k);
+  }
+  if (image) {
+    for (const k of ["og:image", "twitter:image"]) {
+      const attr = k.startsWith("og:") ? "property" : "name";
+      html = setTag(html, new RegExp(`<meta ${attr}="${k}" content="[^"]*" />`), `<meta ${attr}="${k}" content="${esc(image)}" />`, k);
+    }
+    // The square card dimensions no longer describe a product photo.
+    html = html.replace(/\s*<meta property="og:image:(?:width|height|type|alt)" content="[^"]*" \/>/g, "");
   }
   html = setTag(html, /<\/head>/, `  <script type="application/ld+json">\n${ldJson(ld)}\n    </script>\n  </head>`, "</head>");
   html = setTag(html, /<noscript>[\s\S]*?<\/noscript>/, `<noscript>\n      ${body}\n    </noscript>`, "noscript");
@@ -187,4 +197,89 @@ ${items.length ? `      <ul>\n${items.join("\n")}\n      </ul>` : `      <p>Comi
   });
 }
 
-console.log(`seo_pages: wrote /shop and ${sections.length} tier pages`);
+// /shop/<product>
+const productUrls = [];
+for (const s of sections) {
+  const tier = titleCase(s.title.toLowerCase());
+  for (const p of s.products || []) {
+    const url = `${ORIGIN}/shop/${p.id}`;
+    productUrls.push(url);
+    const specs = (p.specs || []).filter((x) => typeof x === "string");
+    const photo = (p.images || []).find((x) => typeof x === "string");
+    const image = photo && ORIGIN + encodeURI(photo);
+    const description = clip(
+      `${p.name}${p.epithet ? `: ${p.epithet}` : "."} From ${tier}, the ${PIECES[s.id]} tier of Sophisticated Ignorance, a CIRE Conglomerate house.${specs.length ? ` ${specs.join(". ")}.` : ""}`
+    );
+    writePage(template, {
+      file: `dist/shop/${p.id}.html`,
+      url,
+      title: `${p.name} | ${tier} | Sophisticated Ignorance`,
+      description,
+      image,
+      ld: {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebPage",
+            "@id": `${url}#webpage`,
+            url,
+            name: `${p.name} | ${tier} | Sophisticated Ignorance`,
+            description,
+            isPartOf: { "@id": `${ORIGIN}/#website` },
+            breadcrumb: { "@id": `${url}#breadcrumb` },
+            mainEntity: {
+              "@type": "CreativeWork",
+              name: `${p.name}, ${tier} tier of Sophisticated Ignorance`,
+              ...(p.epithet && { description: p.epithet }),
+              ...(image && { image }),
+              creator: { "@id": `${ORIGIN}/#org` },
+              isPartOf: { "@id": `${tierLink(s)}#webpage` },
+            },
+          },
+          {
+            "@type": "BreadcrumbList",
+            "@id": `${url}#breadcrumb`,
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Sophisticated Ignorance", item: `${ORIGIN}/` },
+              { "@type": "ListItem", position: 2, name: "Shop", item: `${ORIGIN}/shop` },
+              { "@type": "ListItem", position: 3, name: tier, item: tierLink(s) },
+              { "@type": "ListItem", position: 4, name: p.name, item: url },
+            ],
+          },
+        ],
+      },
+      body: `<h1>${esc(p.name)}</h1>
+      ${p.epithet ? `<p><em>${esc(p.epithet)}</em></p>` : ""}
+      <p>From <a href="${tierLink(s)}">${tier}</a>, the ${PIECES[s.id]} tier of <a href="${ORIGIN}/">Sophisticated Ignorance</a>.</p>
+${specs.length ? `      <ul>\n${specs.map((x) => `        <li>${esc(x)}</li>`).join("\n")}\n      </ul>` : ""}
+      <p>Sophisticated Ignorance: elevated essentials, and contemporary, unconventional design. ${HOUSE}</p>
+      ${SOCIAL}`,
+    });
+  }
+}
+
+// /shop/house-of-crowns is a section of /shop, not a page of its own; say so.
+writePage(template, {
+  file: "dist/shop/house-of-crowns.html",
+  url: `${ORIGIN}/shop/house-of-crowns`,
+  canonical: `${ORIGIN}/shop`,
+  title: "House of Crowns | Sophisticated Ignorance",
+  description: "Shop Sophisticated Ignorance, a CIRE Conglomerate house: elevated essentials, and contemporary, unconventional design in six tiers from Pawn to King.",
+  ld: { "@context": "https://schema.org", "@type": "WebPage", url: `${ORIGIN}/shop/house-of-crowns`, isPartOf: { "@id": `${ORIGIN}/#website` } },
+  body: `<p><a href="${ORIGIN}/shop">Shop Sophisticated Ignorance</a></p>`,
+});
+
+// Sitemap: entries already in public/sitemap.xml keep their lastmod; new ones are dated today.
+{
+  const known = new Map([...readFileSync("public/sitemap.xml", "utf8").matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/g)].map((m) => [m[1], m[2]]));
+  const today = new Date().toISOString().slice(0, 10);
+  const urls = [`${ORIGIN}/`, `${ORIGIN}/shop`, ...sections.map(tierLink), ...productUrls];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((u) => `  <url>\n    <loc>${u}</loc>\n    <lastmod>${known.get(u) || today}</lastmod>\n  </url>`).join("\n")}
+</urlset>
+`;
+  writeFileSync("dist/sitemap.xml", xml);
+}
+
+console.log(`seo_pages: wrote /shop, ${sections.length} tier pages, ${productUrls.length} product pages and sitemap.xml`);
