@@ -20,6 +20,22 @@ const getAuthErrorMessage = (error) => {
             return 'Too many attempts. Please wait a moment and try again.';
         case 'auth/network-request-failed':
             return 'Network error. Check your connection and try again.';
+        case 'auth/account-exists-with-different-credential':
+        case 'auth/credential-already-in-use':
+            return 'An account with this email already exists — sign in with the method you used before.';
+        case 'auth/operation-not-allowed':
+            return "This sign-in method isn't available right now. Please choose another.";
+        case 'auth/popup-closed-by-user':
+        case 'auth/cancelled-popup-request':
+        case 'auth/user-cancelled':
+        case 'auth/redirect-cancelled-by-user':
+            return 'Sign-in was cancelled. Choose a method to try again.';
+        case 'auth/unauthorized-domain':
+            return "Sign-in isn't available on this web address.";
+        case 'auth/user-disabled':
+            return 'This account has been disabled.';
+        case 'auth/web-storage-unsupported':
+            return 'Your browser is blocking sign-in storage. Allow cookies for this site and try again.';
         default:
             return 'Something went wrong. Please try again.';
     }
@@ -29,8 +45,11 @@ function AuthPage() {
     const {
         user,
         needsEmailVerification,
+        isPasswordUser,
+        redirectError,
+        clearRedirectError,
         signInWithGoogle,
-        signInWithApple,
+        signInWithMicrosoft,
         signInWithEmail,
         signUpWithEmail,
         resetPassword,
@@ -49,9 +68,14 @@ function AuthPage() {
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
     const [resendDisabled, setResendDisabled] = useState(false);
+    const [verificationSent, setVerificationSent] = useState(false);
     const resendTimer = useRef(null);
 
+    const oauthError = redirectError ? getAuthErrorMessage(redirectError) : '';
+
     useEffect(() => () => clearTimeout(resendTimer.current), []);
+    // A failed redirect's error belongs to that visit; don't show it again next time
+    useEffect(() => clearRedirectError, [clearRedirectError]);
 
     // After login, redirect to where they came from or home
     const from = location.state?.from?.pathname || sessionStorage.getItem('authRedirectPath') || '/';
@@ -64,22 +88,24 @@ function AuthPage() {
     }, [user, needsEmailVerification, navigate, from]);
 
     const handleGoogleSignIn = async () => {
+        setError(''); setNotice(''); clearRedirectError();
         try {
             sessionStorage.setItem('authRedirectPath', from);
             await signInWithGoogle();
         } catch (error) {
             console.error(error);
-            alert(`Authentication Error: ${error.message}\nMake sure your domain is added to Firebase Authorized Domains.`);
+            setError(getAuthErrorMessage(error));
         }
     };
 
-    const handleAppleSignIn = async () => {
+    const handleMicrosoftSignIn = async () => {
+        setError(''); setNotice(''); clearRedirectError();
         try {
             sessionStorage.setItem('authRedirectPath', from);
-            await signInWithApple();
+            await signInWithMicrosoft();
         } catch (error) {
             console.error(error);
-            alert(`Authentication Error: ${error.message}\nMake sure your domain is added to Firebase Authorized Domains.`);
+            setError(getAuthErrorMessage(error));
         }
     };
 
@@ -87,12 +113,14 @@ function AuthPage() {
         setMode(nextMode);
         setError('');
         setNotice('');
+        clearRedirectError();
     };
 
     const handleEmailSubmit = async (e) => {
         e.preventDefault();
         setError('');
         setNotice('');
+        clearRedirectError();
 
         if (mode === 'signup' && password.length < 8) {
             setError(getAuthErrorMessage({ code: 'auth/weak-password' }));
@@ -156,37 +184,99 @@ function AuthPage() {
         }
     };
 
+    const handleSendLink = async () => {
+        setError('');
+        setNotice('');
+        setResendDisabled(true);
+        clearTimeout(resendTimer.current);
+        resendTimer.current = setTimeout(() => setResendDisabled(false), 30000);
+        try {
+            await resendVerification();
+            setVerificationSent(true);
+        } catch (err) {
+            console.error(err);
+            setError(getAuthErrorMessage(err));
+        }
+    };
+
+    const handleSwitchAccount = () => {
+        setVerificationSent(false);
+        setError('');
+        setNotice('');
+        clearRedirectError();
+        logout();
+    };
+
+    if (user && needsEmailVerification && !user.email) {
+        return (
+            <div className="auth-page">
+                <div className="auth-container">
+                    <h2>EMAIL REQUIRED</h2>
+                    <p>Your Microsoft account didn't share an email address, and the House needs one to reply to your request. Sign in with Google or email instead.</p>
+
+                    <div className="auth-buttons">
+                        <button type="button" className="auth-btn primary" onClick={handleSwitchAccount}>
+                            USE A DIFFERENT ACCOUNT
+                        </button>
+                    </div>
+
+                    <div className="auth-form">
+                        {error && <p className="auth-error" role="alert">{error}</p>}
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     if (user && needsEmailVerification) {
+        const linkSent = isPasswordUser || verificationSent;
         return (
             <div className="auth-page">
                 <div className="auth-container">
                     <h2>VERIFY YOUR EMAIL</h2>
-                    <p>We sent a verification link to {user.email}. Open it, then return here to continue.</p>
+                    {linkSent ? (
+                        <p>We sent a verification link to {user.email}. Open it, then return here to continue.</p>
+                    ) : (
+                        <p>Confirm {user.email} to continue. The House replies to requests at this address, so we'll send a verification link there first.</p>
+                    )}
 
                     <div className="auth-buttons">
-                        <button
-                            type="button"
-                            className="auth-btn primary"
-                            onClick={handleVerified}
-                            disabled={submitting}
-                        >
-                            {submitting ? 'PLEASE WAIT…' : "I'VE VERIFIED — CONTINUE"}
-                        </button>
-                        <button
-                            type="button"
-                            className="auth-btn secondary"
-                            onClick={handleResend}
-                            disabled={resendDisabled}
-                        >
-                            RESEND LINK
-                        </button>
+                        {linkSent ? (
+                            <>
+                                <button
+                                    type="button"
+                                    className="auth-btn primary"
+                                    onClick={handleVerified}
+                                    disabled={submitting}
+                                >
+                                    {submitting ? 'PLEASE WAIT…' : "I'VE VERIFIED — CONTINUE"}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="auth-btn secondary"
+                                    onClick={handleResend}
+                                    disabled={resendDisabled}
+                                >
+                                    RESEND LINK
+                                </button>
+                            </>
+                        ) : (
+                            <button
+                                type="button"
+                                className="auth-btn primary"
+                                onClick={handleSendLink}
+                                disabled={resendDisabled}
+                            >
+                                SEND VERIFICATION LINK
+                            </button>
+                        )}
                     </div>
 
                     <div className="auth-form">
                         {error && <p className="auth-error" role="alert">{error}</p>}
                         {notice && <p className="auth-notice">{notice}</p>}
                         <div className="auth-links">
-                            <button type="button" className="auth-link" onClick={logout}>
+                            <button type="button" className="auth-link" onClick={handleSwitchAccount}>
                                 Use a different account
                             </button>
                         </div>
@@ -212,12 +302,15 @@ function AuthPage() {
                         </svg>
                         Continue with Google
                     </button>
-                    
-                    <button className="auth-btn apple-btn" onClick={handleAppleSignIn}>
+
+                    <button className="auth-btn microsoft-btn" onClick={handleMicrosoftSignIn}>
                         <svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.62-1.473 3.603-2.924 1.156-1.685 1.636-3.321 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.528 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.56-1.702z" fill="currentColor"/>
+                            <rect x="1" y="1" width="10" height="10" fill="#F25022"/>
+                            <rect x="13" y="1" width="10" height="10" fill="#7FBA00"/>
+                            <rect x="1" y="13" width="10" height="10" fill="#00A4EF"/>
+                            <rect x="13" y="13" width="10" height="10" fill="#FFB900"/>
                         </svg>
-                        Continue with Apple
+                        Continue with Microsoft
                     </button>
                 </div>
 
@@ -254,7 +347,7 @@ function AuthPage() {
                         />
                     )}
 
-                    {error && <p className="auth-error" role="alert">{error}</p>}
+                    {(error || oauthError) && <p className="auth-error" role="alert">{error || oauthError}</p>}
                     {notice && <p className="auth-notice">{notice}</p>}
 
                     <button type="submit" className="auth-btn primary" disabled={submitting}>

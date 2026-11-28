@@ -1,8 +1,9 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { 
     GoogleAuthProvider, 
     OAuthProvider, 
-    signInWithRedirect, 
+    signInWithRedirect,
+    getRedirectResult,
     signOut,
     onAuthStateChanged,
     signInWithEmailAndPassword,
@@ -14,15 +15,28 @@ import {
 import { auth, db } from '../firebase';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 
+// Providers whose emails count as verified. Everyone else (email/password, Microsoft)
+// must verify before filing an inquiry - mirrors hasVerifiedContact() in firestore.rules.
+const TRUSTED_EMAIL_PROVIDERS = ['google.com', 'apple.com'];
+const hasTrustedEmail = (u) => !!u && u.providerData.some(p => TRUSTED_EMAIL_PROVIDERS.includes(p.providerId));
+
 const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [emailVerified, setEmailVerified] = useState(false);
+    const [redirectError, setRedirectError] = useState(null);
 
     const isPasswordUser = !!user && user.providerData.some(p => p.providerId === 'password');
-    const needsEmailVerification = isPasswordUser && !emailVerified;
+    const needsEmailVerification = !!user && !hasTrustedEmail(user) && !emailVerified;
+
+    useEffect(() => {
+        getRedirectResult(auth).catch((error) => {
+            console.error('Redirect sign-in failed:', error);
+            setRedirectError(error);
+        });
+    }, []);
 
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -48,8 +62,8 @@ export function AuthProvider({ children }) {
                 }
                 // On startup Firebase reloads the account (so emailVerified can already be
                 // true) but keeps the cached ID token, whose email_verified claim may still be
-                // false - Firestore rules would then reject inquiries. Refresh it if stale.
-                if (currentUser.emailVerified && currentUser.providerData.some(p => p.providerId === 'password')) {
+                // false - Firestore rules would then reject inquiries. Refresh it if stale (any account that needs a verified email).
+                if (currentUser.emailVerified && !hasTrustedEmail(currentUser)) {
                     try {
                         const { claims } = await currentUser.getIdTokenResult();
                         if (claims.email_verified !== true) await currentUser.getIdToken(true);
@@ -74,12 +88,14 @@ export function AuthProvider({ children }) {
         }
     };
 
-    const signInWithApple = async () => {
-        const provider = new OAuthProvider('apple.com');
+    const signInWithMicrosoft = async () => {
+        const provider = new OAuthProvider('microsoft.com');
+        // Account picker every time; tenant left at the default ('common') so personal and work/school accounts both work.
+        provider.setCustomParameters({ prompt: 'select_account' });
         try {
             await signInWithRedirect(auth, provider);
         } catch (error) {
-            console.error("Error signing in with Apple:", error);
+            console.error("Error signing in with Microsoft:", error);
             throw error;
         }
     };
@@ -122,14 +138,20 @@ export function AuthProvider({ children }) {
         return !!auth.currentUser.emailVerified;
     };
 
+    // Stable so AuthPage can clear it on unmount
+    const clearRedirectError = useCallback(() => setRedirectError(null), []);
+
     return (
         <AuthContext.Provider value={{
             user,
             loading,
             emailVerified,
             needsEmailVerification,
+            isPasswordUser,
+            redirectError,
+            clearRedirectError,
             signInWithGoogle,
-            signInWithApple,
+            signInWithMicrosoft,
             signInWithEmail,
             signUpWithEmail,
             resetPassword,

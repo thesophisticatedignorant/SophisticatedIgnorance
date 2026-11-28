@@ -8,7 +8,9 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.email == 'cireconglomerate@gmail.com'
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true
+        // Only Google or email/password sessions: other providers can carry an email the house doesn't control.
+        && request.auth.token.firebase.sign_in_provider in ['google.com', 'password'];
     }
 
     function isAuthenticated() {
@@ -19,11 +21,12 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == uid;
     }
 
-    // An inquiry's email is how the house contacts the client, so email/password
-    // accounts must have verified it. Google and Apple supply verified emails.
+    // An inquiry's email is how the house contacts the client. Google and Apple
+    // supply verified emails; email/password and Microsoft accounts must have
+    // verified theirs (Microsoft work/school emails are set by the tenant admin).
     function hasVerifiedContact() {
       return request.auth.token.get('email_verified', false) == true
-        || request.auth.token.firebase.sign_in_provider != 'password';
+        || request.auth.token.firebase.sign_in_provider in ['google.com', 'apple.com'];
     }
 
     // Client profiles. AuthContext reads this, and creates it on first sign-in.
