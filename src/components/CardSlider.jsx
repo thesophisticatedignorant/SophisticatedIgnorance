@@ -16,7 +16,11 @@ function CardSlider({ isActive, onCycleComplete }) {
     const [imageScale, setImageScale] = useState(180) // Image height in px, adjust with + / -
     const [isLocked, setIsLocked] = useState(true) // Elements locked
     const [windowWidth, setWindowWidth] = useState(window.innerWidth)
+    const [windowHeight, setWindowHeight] = useState(window.innerHeight)
     const isMobile = windowWidth <= 768
+    // Desktop cards keep their full-window layout (a 362x201 stage, reached at 1124px wide) and
+    // shrink as a whole when the window is smaller, so text and images keep their placement.
+    const stageScale = isMobile ? 1 : Math.min(1, windowWidth / 1124, windowHeight / 720)
     const animationRef = useRef(null)
     const lastTimeRef = useRef(Date.now())
     const touchStartRef = useRef(null)
@@ -51,7 +55,10 @@ function CardSlider({ isActive, onCycleComplete }) {
         }
         window.addEventListener('keydown', handleKeyDown)
         
-        const handleResize = () => setWindowWidth(window.innerWidth)
+        const handleResize = () => {
+            setWindowWidth(window.innerWidth)
+            setWindowHeight(window.innerHeight)
+        }
         window.addEventListener('resize', handleResize)
         
         return () => {
@@ -328,7 +335,7 @@ function CardSlider({ isActive, onCycleComplete }) {
             onTouchEnd={handleTouchEnd}
             onWheel={handleWheel}
         >
-            <div className="cards-container">
+            <div className="cards-container" style={stageScale < 1 ? { transform: `scale(${stageScale})` } : undefined}>
                 {slides.map((slide, index) => {
                     // transform/opacity/zIndex/backdropFilter are applied imperatively in
                     // applyFrame() every animation frame (see above) instead of here, so this

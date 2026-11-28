@@ -33,6 +33,13 @@
     z-index: 10;
 }
 
+/* Desktop: hold the full-size stage; CardSlider scales it down as a whole on smaller windows */
+@media (min-width: 769px) {
+    .cards-container {
+        width: 362px;
+    }
+}
+
 .card {
     position: absolute;
     width: 100%;
