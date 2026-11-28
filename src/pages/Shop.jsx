@@ -90,10 +90,13 @@ function Shop() {
                 
                 if (currentActive && currentActive !== activeSection) {
                     setActiveSection(currentActive);
-                    // Update URL without pushing state to avoid breaking back button
-                    if (productId !== currentActive) {
-                        window.history.replaceState(null, '', `/shop/${currentActive}`);
-                        sessionStorage.setItem('lastActiveSlug', currentActive);
+                    sessionStorage.setItem('lastActiveSlug', currentActive);
+                    // Update URL without pushing state to avoid breaking back button. Compare with the
+                    // live address, not the route param: replaceState doesn't update productId, so the
+                    // product the page was opened on would otherwise never register again.
+                    const path = `/shop/${currentActive}`;
+                    if (window.location.pathname !== path) {
+                        window.history.replaceState(null, '', path);
                     }
                 }
             }, 100); // Debounce
@@ -101,7 +104,7 @@ function Shop() {
 
         window.addEventListener('scroll', handleScroll, { passive: true });
         return () => window.removeEventListener('scroll', handleScroll);
-    }, [activeSection, productId]);
+    }, [activeSection]);
 
     // Resize preservation logic
     useEffect(() => {

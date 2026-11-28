@@ -360,7 +360,7 @@ export const sections = [
                         items: [
                             'Crafted from a wrinkle-resistant wool blend with a refined stretch weave for enduring comfort and structure',
                             'Tailored in a relaxed profile with precise shoulder framing and contoured chest',
-                            'Notch lapels, two-button front, flap pockets, and center-back vent',
+                            'Double-breasted construction with notch lapels, flap pockets, and center-back vent',
                             'Virgin Wool / Polyester / Spandex blend',
                             'Fully lined interior for structure and longevity',
                             'Dry clean only • Imported'
