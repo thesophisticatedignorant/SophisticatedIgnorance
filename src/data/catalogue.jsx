@@ -18,11 +18,12 @@ export const sections = [
                 images: [
                     '/Ghost Mannequins/Foundations/The Veil/Black/Black Veil Side.webp',
                     '/Ghost Mannequins/Foundations/The Veil/Black/Black Veil Front.webp',
-                    '/Ghost Mannequins/Foundations/The Veil/Black/Black Veil Black.webp',
+                    '/Ghost Mannequins/Foundations/The Veil/Black/Black Veil Back.webp',
                     '/Ghost Mannequins/Foundations/The Veil/Camo/Camo Veil Side.webp',
                     '/Ghost Mannequins/Foundations/The Veil/Camo/Camo Veil Front.webp',
                     '/Ghost Mannequins/Foundations/The Veil/Camo/Camo Veil Back.webp'
                 ],
+                colorwayImages: true,
                 sizes: [{ size: 'ONE SIZE', soldOut: false }],
                 specs: [
                     'Polyester / Spandex blend',
@@ -38,12 +39,14 @@ export const sections = [
                 name: 'The Cornerstone',
                 epithet: 'Simplicity as sophistication.',
                 price: '35',
+                colors: ['Black', 'White'],
                 images: [
-                    '/Ghost Mannequins/Foundations/Cornerstone/Cornerstone Black.webp',
-                    '/Ghost Mannequins/Foundations/Cornerstone/Cornerstone Black Closeup.webp',
-                    '/Ghost Mannequins/Foundations/Cornerstone/Cornerstone White.webp',
-                    '/Ghost Mannequins/Foundations/Cornerstone/Cornerstone White Closeup.webp'
+                    '/Ghost Mannequins/Foundations/Cornerstone/Black/Cornerstone Black.webp',
+                    '/Ghost Mannequins/Foundations/Cornerstone/Black/Cornerstone Black Closeup.webp',
+                    '/Ghost Mannequins/Foundations/Cornerstone/White/Cornerstone White.webp',
+                    '/Ghost Mannequins/Foundations/Cornerstone/White/Cornerstone White Closeup.webp'
                 ],
+                colorwayImages: true,
                 sizes: [
                     { size: 'S', soldOut: true },
                     { size: 'M', soldOut: false },
@@ -385,6 +388,15 @@ export const sections = [
                 epithet: 'The idealized norm of casual attire.',
                 price: '910',
                 colors: ['Chalk Grey', 'Zenith Blue', 'Agate Grey', 'Dark Sea Blue', 'Jet Black'],
+                images: [
+                    '/Ghost Mannequins/Crownworks/The Standard/Chalk Grey/Standard Chalk Grey Front.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Chalk Grey/Standard Chalk Grey Int.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Chalk Grey/Standard Chalk Grey Pants.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Jet Black/Standard Jet Black Front.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Jet Black/Standard Jet Black Int.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Jet Black/Standard Jet Black Pants.webp'
+                ],
+                colorwayImages: true,
                 suitSizing: {
                     fits: ['Extra Slim', 'Slim', 'Classic', 'Relaxed'],
                     jacketFits: ['Short', 'Regular', 'Long'],

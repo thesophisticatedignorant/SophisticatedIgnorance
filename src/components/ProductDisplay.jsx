@@ -78,7 +78,12 @@ function ProductDisplay({ id, product, sectionLogo, reversed = false }) {
     const [selectedSize, setSelectedSize] = useState(
         sizes.find(s => !s.soldOut && s.size === 'L')?.size || sizes.find(s => !s.soldOut)?.size || 'L'
     )
-    const [selectedColor, setSelectedColor] = useState(colors[0])
+    // Open on the first colour that has photos, so a partly photographed product doesn't start on a placeholder
+    const [selectedColor, setSelectedColor] = useState(() =>
+        (product.colorwayImages && product.images && colors.find(c =>
+            product.images.some(img => typeof img === 'string' && img.toLowerCase().includes(`/${c.toLowerCase()}/`))
+        )) || colors[0]
+    )
     const [selectedFit, setSelectedFit] = useState('Classic')
     const [selectedJacketFit, setSelectedJacketFit] = useState('Regular')
     const [selectedJacketSize, setSelectedJacketSize] = useState('40')
@@ -101,8 +106,9 @@ function ProductDisplay({ id, product, sectionLogo, reversed = false }) {
         if (!product.colorwayImages || !selectedColor) return allImages
         const segment = `/${selectedColor.toLowerCase()}/`
         const subset = allImages.filter(img => typeof img === 'string' && img.toLowerCase().includes(segment))
-        return subset.length ? subset : allImages
-    }, [allImages, product.colorwayImages, selectedColor])
+        // A colour not photographed yet shows the section icon, not another colour's photos
+        return subset.length ? subset : [fallbackImage, fallbackImage, fallbackImage]
+    }, [allImages, product.colorwayImages, selectedColor, fallbackImage])
 
     // Sync image carousel with selected color
     useEffect(() => {
