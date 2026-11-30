@@ -4,6 +4,7 @@ import gsap from 'gsap'
 import ScrollTrigger from 'gsap/ScrollTrigger'
 import './Shop.scss'
 import ProductDisplay from '../components/ProductDisplay'
+import { chosenColours, colourFromSlug, productPath } from '../utils/colourLinks'
 import HouseOfCrowns from '../components/HouseOfCrowns'
 import ComingSoon from '../components/ComingSoon'
 import Header from '../components/Header'
@@ -17,7 +18,16 @@ import { sections } from '../data/catalogue'
 gsap.registerPlugin(ScrollTrigger)
 
 function Shop() {
-    const { productId } = useParams()
+    const { productId, colour } = useParams()
+    // A colour link (/shop/<product>/<colour>) opens that product on that colour
+    const [linkedColour] = useState(() => {
+        // Each visit to the shop starts on default colours, so forget colours picked on an earlier one
+        chosenColours.clear()
+        const linked = sections.flatMap(s => s.products || []).find(p => p.id === productId)
+        const c = linked && colourFromSlug(linked.colors, colour)
+        if (c) chosenColours.set(productId, c)
+        return c
+    })
     const navigate = useNavigate()
     const scrollRef = useRef(null)
     const [menuOpen, setMenuOpen] = useState(false)
@@ -47,6 +57,9 @@ function Shop() {
         }
 
         // Wait a tick for React to mount the shells
+        // An unknown colour in the address falls back to the plain product link
+        if (colour && !linkedColour) window.history.replaceState(null, '', `/shop/${productId}`)
+
         const timer = setTimeout(() => {
             const targetId = productId || sessionStorage.getItem('lastActiveSlug')
             if (targetId) {
@@ -94,7 +107,7 @@ function Shop() {
                     // Update URL without pushing state to avoid breaking back button. Compare with the
                     // live address, not the route param: replaceState doesn't update productId, so the
                     // product the page was opened on would otherwise never register again.
-                    const path = `/shop/${currentActive}`;
+                    const path = productPath(currentActive);
                     if (window.location.pathname !== path) {
                         window.history.replaceState(null, '', path);
                     }
@@ -244,6 +257,7 @@ function Shop() {
                                         specsColumns: product.specsColumns,
                                         suitSizing: product.suitSizing
                                     }}
+                                    initialColor={product.id === productId ? linkedColour : undefined}
                                     sectionLogo={`/${section.id}.svg`}
                                     reversed={productIndex % 2 === 1}
                                 />

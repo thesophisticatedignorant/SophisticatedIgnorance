@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import gsap from 'gsap'
 import { useCart } from '../context/CartContext'
 import './ProductDisplay.scss'
+import { chosenColours, productPath } from '../utils/colourLinks'
 import InteractiveViewer from './InteractiveViewer'
 
 const Dropdown = ({ label, options, selected, onSelect, renderOption, disabledOption }) => {
@@ -38,7 +39,7 @@ const Dropdown = ({ label, options, selected, onSelect, renderOption, disabledOp
     );
 };
 
-function ProductDisplay({ id, product, sectionLogo, reversed = false }) {
+function ProductDisplay({ id, product, sectionLogo, reversed = false, initialColor }) {
     const sectionRef = useRef(null)
     const imageRef = useRef(null)
     const titleRef = useRef(null)
@@ -80,10 +81,19 @@ function ProductDisplay({ id, product, sectionLogo, reversed = false }) {
     )
     // Open on the first colour that has photos, so a partly photographed product doesn't start on a placeholder
     const [selectedColor, setSelectedColor] = useState(() =>
+        (initialColor && colors.includes(initialColor) && initialColor) ||
         (product.colorwayImages && product.images && colors.find(c =>
             product.images.some(img => typeof img === 'string' && img.toLowerCase().includes(`/${c.toLowerCase()}/`))
         )) || colors[0]
     )
+    // Picking a colour puts it in the address, so a copied link opens (and previews) in that colour
+    const chooseColor = (color) => {
+        setSelectedColor(color)
+        if (colors.length < 2) return // single-colour products have no colour links
+        chosenColours.set(id, color)
+        const path = productPath(id)
+        if (window.location.pathname !== path) window.history.replaceState(null, '', path)
+    }
     const [selectedFit, setSelectedFit] = useState('Classic')
     const [selectedJacketFit, setSelectedJacketFit] = useState('Regular')
     const [selectedJacketSize, setSelectedJacketSize] = useState('40')
@@ -281,7 +291,7 @@ function ProductDisplay({ id, product, sectionLogo, reversed = false }) {
                                             label="Color" 
                                             options={colors} 
                                             selected={selectedColor} 
-                                            onSelect={setSelectedColor} 
+                                            onSelect={chooseColor} 
                                         />
                                     </div>
                                 ) : (
@@ -289,7 +299,7 @@ function ProductDisplay({ id, product, sectionLogo, reversed = false }) {
                                         label="Color" 
                                         options={colors} 
                                         selected={selectedColor} 
-                                        onSelect={setSelectedColor} 
+                                        onSelect={chooseColor} 
                                     />
                                 )}
                                 <Dropdown 
@@ -338,7 +348,7 @@ function ProductDisplay({ id, product, sectionLogo, reversed = false }) {
                                         label="Color" 
                                         options={colors} 
                                         selected={selectedColor} 
-                                        onSelect={setSelectedColor} 
+                                        onSelect={chooseColor} 
                                     />
                                 ) : (
                                     <div className="single-option"><span className="label">Color:</span> {colors[0]}</div>

@@ -199,6 +199,7 @@ ${items.length ? `      <ul>\n${items.join("\n")}\n      </ul>` : `      <p>Comi
 
 // /shop/<product>
 const productUrls = [];
+let colourPages = 0;
 for (const s of sections) {
   const tier = titleCase(s.title.toLowerCase());
   for (const p of s.products || []) {
@@ -255,6 +256,34 @@ ${specs.length ? `      <ul>\n${specs.map((x) => `        <li>${esc(x)}</li>`).j
       <p>Sophisticated Ignorance: elevated essentials, and contemporary, unconventional design. ${HOUSE}</p>
       ${SOCIAL}`,
     });
+
+    // /shop/<product>/<colour>: the shop puts the chosen colour in the address, so a shared link
+    // previews with that colour's photo. Same product, so each points search engines at the product
+    // page (canonical) and stays out of the sitemap. Must match colourSlug in src/utils/colourLinks.js.
+    if ((p.colors || []).length > 1) {
+      mkdirSync(`dist/shop/${p.id}`, { recursive: true });
+      for (const c of p.colors) {
+        const slug = c.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        const colourPhoto = p.colorwayImages
+          ? (p.images || []).find((x) => typeof x === "string" && x.toLowerCase().includes(`/${c.toLowerCase()}/`))
+          : (p.images || []).find((x) => typeof x === "string" && x.toLowerCase().includes(c.toLowerCase()));
+        const colourUrl = `${url}/${slug}`;
+        const colourTitle = `${p.name} in ${c} | ${tier} | Sophisticated Ignorance`;
+        writePage(template, {
+          file: `dist/shop/${p.id}/${slug}.html`,
+          url: colourUrl,
+          canonical: url,
+          title: colourTitle,
+          description: clip(`${p.name} in ${c}${p.epithet ? `: ${p.epithet}` : "."} From ${tier}, the ${PIECES[s.id]} tier of Sophisticated Ignorance, a CIRE Conglomerate house.`),
+          // a colour not photographed yet keeps the site card rather than another colour's photo
+          image: colourPhoto ? ORIGIN + encodeURI(colourPhoto) : p.colorwayImages ? undefined : image,
+          ld: { "@context": "https://schema.org", "@type": "WebPage", url: colourUrl, name: colourTitle, isPartOf: { "@id": `${url}#webpage` } },
+          body: `<h1>${esc(p.name)} in ${esc(c)}</h1>
+      <p><a href="${url}">${esc(p.name)}</a>, from <a href="${tierLink(s)}">${tier}</a>, the ${PIECES[s.id]} tier of <a href="${ORIGIN}/">Sophisticated Ignorance</a>.</p>`,
+        });
+        colourPages++;
+      }
+    }
   }
 }
 
@@ -282,4 +311,4 @@ ${urls.map((u) => `  <url>\n    <loc>${u}</loc>\n    <lastmod>${known.get(u) || 
   writeFileSync("dist/sitemap.xml", xml);
 }
 
-console.log(`seo_pages: wrote /shop, ${sections.length} tier pages, ${productUrls.length} product pages and sitemap.xml`);
+console.log(`seo_pages: wrote /shop, ${sections.length} tier pages, ${productUrls.length} product pages, ${colourPages} colour pages and sitemap.xml`);
