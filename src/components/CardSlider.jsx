@@ -3,6 +3,16 @@ import { useNavigate } from 'react-router-dom'
 import { useGrid } from '../context/GridContext'
 import './CardSlider.css'
 
+// Desktop card motion runs as Web Animations (compositor-driven) rather than a per-frame
+// JS loop. One full cycle of 6 positions at 0.0005 units/ms takes 12000 ms.
+const CYCLE = 12000
+const MS_PER_UNIT = 2000
+// Large offset so reverse playback never reaches currentTime 0 (where it would stop/clamp).
+const BASE = CYCLE * 100000
+// Computed content opacity while a card sits in the back fade-in band (see scheduleNext).
+const FADE_IN_CONTENT = 0.017
+const mod = (x, m) => ((x % m) + m) % m
+
 function CardSlider({ isActive, onCycleComplete }) {
     const navigate = useNavigate()
     // Progress drives a requestAnimationFrame loop that ticks every frame - it lives in a
@@ -28,6 +38,14 @@ function CardSlider({ isActive, onCycleComplete }) {
     const cycleCompletedRef = useRef(false)
     const cardWrapperRefs = useRef([])
     const cardContentRefs = useRef([])
+    const animsRef = useRef([])
+    const regionsRef = useRef([])
+    const directionRef = useRef(1)
+    const eventTimerRef = useRef(null)
+    const cycleTimerRef = useRef(null)
+    const playStartRef = useRef(null)
+    const onCycleCompleteRef = useRef(onCycleComplete)
+    useLayoutEffect(() => { onCycleCompleteRef.current = onCycleComplete })
 
     // Stable random delays for sheen animation (generated once per mount)
     const sheenDelays = useMemo(() =>
@@ -178,10 +196,12 @@ function CardSlider({ isActive, onCycleComplete }) {
     // layout (mobile breakpoint) - otherwise cards would sit at their default position
     // until the next animation frame fires.
     useLayoutEffect(() => {
+        if (!isMobile) return
         applyFrame()
     }, [applyFrame])
 
     useEffect(() => {
+        if (!isMobile) return
         if (isActive && !isPaused) {
             // Reset the time reference when animation starts
             // This prevents a huge delta after the intro delay
@@ -215,7 +235,202 @@ function CardSlider({ isActive, onCycleComplete }) {
                 cancelAnimationFrame(animationRef.current)
             }
         }
-    }, [isActive, isPaused, direction, slides.length, onCycleComplete, applyFrame])
+    }, [isActive, isPaused, direction, slides.length, onCycleComplete, applyFrame, isMobile])
+
+    // ---- Desktop engine: Web Animations API ----------------------------------------------
+    // Each card wrapper gets one looping animation whose keyframes sample the same
+    // transform/opacity curve applyFrame() used to write every frame. The browser runs it on
+    // the compositor, so there is no per-frame JS or style recalculation.
+    const getProgress = () => {
+        const anims = animsRef.current
+        if (!isMobile && anims.length) return mod(anims[0].currentTime, CYCLE) / MS_PER_UNIT
+        return progressRef.current
+    }
+
+    // Anim i shows card i; in-cycle time = (6 - position) * MS_PER_UNIT = mod(p - i, 6) * MS_PER_UNIT
+    const seekAll = (p) => {
+        animsRef.current.forEach((a, i) => {
+            a.currentTime = BASE + mod(p - i, slides.length) * MS_PER_UNIT
+        })
+    }
+
+    // Reading the computed value starts any pending CSS transition; cancelling it makes the
+    // inline opacity we just wrote take effect immediately instead of easing.
+    const resetTransitions = (content) => {
+        getComputedStyle(content).opacity
+        content.getAnimations().forEach(a => {
+            if (a.transitionProperty === 'opacity') a.cancel()
+        })
+    }
+
+    const buildKeyframes = (w, h) => {
+        // translate is in px (not -50%): with a percentage Chrome keeps the animation on the
+        // main thread. z-index is not needed - preserve-3d depth sorting decides the order.
+        const frame = (offset, opacityOverride) => {
+            const { scale, zDepth, opacity } = stateAtPosition(6 * (1 - offset))
+            return {
+                offset,
+                transform: `translate(${-w / 2}px, ${-h / 2}px) translateZ(${zDepth}px) scale(${scale})`,
+                opacity: opacityOverride === undefined ? opacity : opacityOverride
+            }
+        }
+        const frames = []
+        for (let k = 0; k <= 240; k++) frames.push(frame(k / 240))
+        // Reproduce the old display:none (hidden when opacity <= 0.01) at both ends of the cycle.
+        frames.push(frame(0.001, 0), frame(0.001 + 1e-6, 0.01))
+        frames.push(frame(0.9995 - 1e-6, 0.01), frame(0.9995, 0))
+        return frames.sort((a, b) => a.offset - b.offset)
+    }
+
+    const regionOf = (pos) => (pos < 0.3 ? 'front' : pos > 5.4 ? 'back' : 'plateau')
+
+    // Content opacity is event-driven, not per-frame: the old per-frame write kept restarting
+    // the CSS opacity transition so content stayed ~frozen while a card was in the front/back
+    // fade bands and only eased to 1 on the plateau. A few timer events reproduce that.
+    const scheduleNext = () => {
+        clearTimeout(eventTimerRef.current)
+        if (playStartRef.current === null) return
+        const p = getProgress()
+        const dir = directionRef.current
+        const bounds = [5.4, 0.3, 0]
+        let min = Infinity
+        slides.forEach((_, i) => {
+            const pos = mod(i - p, slides.length)
+            bounds.forEach(b => {
+                let d = dir === 1 ? mod(pos - b, slides.length) : mod(b - pos, slides.length)
+                if (d < 1e-6) d = slides.length
+                if (d < min) min = d
+            })
+        })
+        eventTimerRef.current = setTimeout(onEvent, min / 0.0005 + 2)
+    }
+
+    const onEvent = () => {
+        const p = getProgress()
+        slides.forEach((_, i) => {
+            const content = cardContentRefs.current[i]
+            if (!content) return
+            const prev = regionsRef.current[i]
+            const next = regionOf(mod(i - p, slides.length))
+            if (next === prev) return
+            if (prev === 'plateau') {
+                content.style.opacity = getComputedStyle(content).opacity
+                resetTransitions(content)
+            } else if (next === 'plateau') {
+                content.style.opacity = '1' // native CSS transition eases it in
+            } else {
+                content.style.opacity = FADE_IN_CONTENT
+                resetTransitions(content)
+            }
+            regionsRef.current[i] = next
+        })
+        scheduleNext()
+    }
+
+    // Records progress and elapsed play time exactly once; no-op when not playing.
+    const stopPlaying = () => {
+        clearTimeout(eventTimerRef.current)
+        clearTimeout(cycleTimerRef.current)
+        if (playStartRef.current === null) return
+        animsRef.current.forEach(a => a.pause())
+        progressRef.current = getProgress()
+        if (!cycleCompletedRef.current) {
+            totalProgressRef.current += (performance.now() - playStartRef.current) * 0.0005
+        }
+        playStartRef.current = null
+    }
+
+    useLayoutEffect(() => {
+        if (isMobile) return
+        cancelAnimationFrame(animationRef.current) // drop any stale mobile rAF frame
+        const wrappers = cardWrapperRefs.current
+        // Mobile applyFrame can leave a card display:none, which would measure as 0x0.
+        wrappers.forEach(wrapper => {
+            wrapper.style.display = 'flex'
+            wrapper.style.zIndex = ''
+        })
+        const w = wrappers[0].offsetWidth
+        const h = wrappers[0].offsetHeight
+        const kf = buildKeyframes(w, h)
+        animsRef.current = slides.map((_, i) => {
+            const wrapper = wrappers[i]
+            const a = wrapper.animate(kf, { duration: CYCLE, iterations: Infinity, easing: 'linear', fill: 'both' })
+            a.pause()
+            return a
+        })
+        seekAll(progressRef.current)
+        animsRef.current.forEach(a => { a.playbackRate = directionRef.current })
+        slides.forEach((_, i) => {
+            const content = cardContentRefs.current[i]
+            const pos = mod(i - progressRef.current, slides.length)
+            regionsRef.current[i] = regionOf(pos)
+            if (!content) return
+            const { opacity } = stateAtPosition(pos)
+            content.style.opacity = opacity <= 0.01 ? FADE_IN_CONTENT : opacity
+            resetTransitions(content)
+        })
+
+        if (import.meta.env.DEV) {
+            window.__cardSlider = {
+                getProgress,
+                seek: (p, { running } = {}) => {
+                    seekAll(p)
+                    animsRef.current.forEach(a => {
+                        if (running) {
+                            a.playbackRate = 1e-6 // stays on the compositor but effectively frozen
+                            a.play()
+                        } else {
+                            a.pause()
+                        }
+                    })
+                }
+            }
+        }
+
+        return () => {
+            progressRef.current = getProgress()
+            stopPlaying()
+            clearTimeout(eventTimerRef.current)
+            clearTimeout(cycleTimerRef.current)
+            animsRef.current.forEach(a => a.cancel())
+            animsRef.current = []
+            if (import.meta.env.DEV) delete window.__cardSlider
+        }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads refs only; slides is constant
+    }, [isMobile])
+
+    useEffect(() => {
+        if (isMobile) return
+        if (isActive && !isPaused && playStartRef.current === null && animsRef.current.length) {
+            seekAll(getProgress())
+            animsRef.current.forEach(a => {
+                a.playbackRate = directionRef.current
+                a.play()
+            })
+            playStartRef.current = performance.now()
+            scheduleNext()
+            if (!cycleCompletedRef.current) {
+                cycleTimerRef.current = setTimeout(() => {
+                    cycleCompletedRef.current = true
+                    totalProgressRef.current = slides.length / 2
+                    onCycleCompleteRef.current?.()
+                }, (slides.length / 2 - totalProgressRef.current) / 0.0005)
+            }
+        }
+        return () => stopPlaying()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads refs only; slides is constant
+    }, [isActive, isPaused, isMobile])
+
+    useEffect(() => {
+        directionRef.current = direction
+        const anims = animsRef.current
+        if (isMobile || !anims.length) return
+        const p = getProgress()
+        anims.forEach(a => { a.playbackRate = direction })
+        seekAll(p)
+        if (playStartRef.current !== null) scheduleNext()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reads refs only; slides is constant
+    }, [direction])
 
     const handleTouchStart = (e) => {
         touchStartRef.current = {
@@ -261,6 +476,10 @@ function CardSlider({ isActive, onCycleComplete }) {
 
     const getCardPosition = (index, progress) => {
         let position = (index - progress + slides.length) % slides.length
+        return { ...stateAtPosition(position), position }
+    }
+
+    const stateAtPosition = (position) => {
         const normalizedPos = position / slides.length
 
         const baseScale = 0.05 + Math.pow(1 - normalizedPos, 2.5) * 2.0
@@ -318,7 +537,7 @@ function CardSlider({ isActive, onCycleComplete }) {
             opacity *= dissipationFactor
         }
 
-        return { scale, zDepth, opacity, position }
+        return { scale, zDepth, opacity }
     }
 
     const mobileScale = isMobile ? (320 / 900) : 1;
@@ -381,7 +600,7 @@ function CardSlider({ isActive, onCycleComplete }) {
                                 onClick={() => {
                                     if (isMobile) {
                                         navigate(slide.link)
-                                    } else if (isLocked && getCardPosition(index, progressRef.current).position < 0.5) {
+                                    } else if (isLocked && getCardPosition(index, getProgress()).position < 0.5) {
                                         navigate(slide.link)
                                     }
                                 }}>
