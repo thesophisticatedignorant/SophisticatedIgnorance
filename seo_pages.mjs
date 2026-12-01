@@ -251,6 +251,9 @@ for (const s of sections) {
       let view = path.split("/").pop().replace(/\.[^.]+$/, "");
       for (const w of strip) view = view.replace(new RegExp(reEsc(w), "gi"), " ");
       view = titleCase(view.replace(/[-_.\s]+/g, " ").trim().toLowerCase());
+      // File-name shorthand reads as noise in an alt: "Ext 1" is the exterior, "Int" the interior.
+      const WORDS = { ext: "Exterior", rev: "Reverse", int: "Interior", n: "n" };
+      view = view.split(" ").map((w) => WORDS[w.toLowerCase()] || w).join(" ");
       if (!view || /^\d+$/.test(view)) view = `View ${n + 1}`;
       const lower = path.toLowerCase();
       const colour = [...colours]
