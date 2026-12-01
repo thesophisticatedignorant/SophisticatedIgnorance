@@ -12,7 +12,7 @@
   Tier copy comes from src/data/catalogue.jsx, so edit the catalogue, not the output.
 */
 import { build } from "esbuild";
-import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const ORIGIN = "https://sophisticatedignorance.co";
@@ -62,6 +62,38 @@ const titleCase = (s) => s.replace(/\b[a-z]+/g, (w, i) => (i && /^(of|the|and|in
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const clip = (s, n = 300) => (s.length <= n ? s : s.slice(0, s.lastIndexOf(" ", n - 1)) + "…");
 const ldJson = (o) => JSON.stringify(o, null, 2).replace(/</g, "\\u003c");
+
+// Width and height from the file header: webp (VP8, VP8L, VP8X), png, jpeg. Unreadable gives null.
+function imageSize(file) {
+  try {
+    const b = readFileSync(file);
+    if (b.length > 30 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") {
+      const kind = b.toString("ascii", 12, 16);
+      if (kind === "VP8X") return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };
+      if (kind === "VP8L") {
+        const v = b.readUInt32LE(21);
+        return { width: 1 + (v & 0x3fff), height: 1 + ((v >> 14) & 0x3fff) };
+      }
+      if (kind === "VP8 ") return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+      return null;
+    }
+    if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47) return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+    if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
+      let i = 2;
+      while (i + 9 < b.length) {
+        if (b[i] !== 0xff) { i++; continue; }
+        const m = b[i + 1];
+        if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { width: b.readUInt16BE(i + 7), height: b.readUInt16BE(i + 5) };
+        i += 2 + b.readUInt16BE(i + 2);
+      }
+    }
+  } catch {
+    // fall through: width and height are optional
+  }
+  return null;
+}
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const xmlEsc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 function setTag(html, re, tag, what) {
   if (!re.test(html)) throw new Error(`seo_pages: ${what} not found in dist/index.html`);
@@ -199,6 +231,7 @@ ${items.length ? `      <ul>\n${items.join("\n")}\n      </ul>` : `      <p>Comi
 
 // /shop/<product>
 const productUrls = [];
+const productImages = new Map();
 let colourPages = 0;
 for (const s of sections) {
   const tier = titleCase(s.title.toLowerCase());
@@ -208,6 +241,28 @@ for (const s of sections) {
     const specs = (p.specs || []).filter((x) => typeof x === "string");
     const photo = (p.images || []).find((x) => typeof x === "string");
     const image = photo && ORIGIN + encodeURI(photo);
+    const photos = [...new Set((p.images || []).filter((x) => typeof x === "string"))];
+    const colours = p.colors || [];
+    const baseName = p.name.replace(/^The\s+/i, "");
+    const strip = [p.name, baseName, ...[...colours].sort((a, b) => b.length - a.length)];
+    const seen = new Map();
+    const pics = photos.map((path, n) => {
+      if (!existsSync(`dist${path}`)) throw new Error(`seo_pages: ${path} (${p.id}) not found in dist/`);
+      let view = path.split("/").pop().replace(/\.[^.]+$/, "");
+      for (const w of strip) view = view.replace(new RegExp(reEsc(w), "gi"), " ");
+      view = titleCase(view.replace(/[-_.\s]+/g, " ").trim().toLowerCase());
+      if (!view || /^\d+$/.test(view)) view = `View ${n + 1}`;
+      const lower = path.toLowerCase();
+      const colour = [...colours]
+        .sort((a, b) => b.length - a.length)
+        .find((c) => (p.colorwayImages ? lower.includes(`/${c.toLowerCase()}/`) : lower.includes(c.toLowerCase())));
+      let alt = `${p.name}${colour ? ` in ${colour}` : ""}, ${view}: ${tier}, the ${PIECES[s.id]} tier of Sophisticated Ignorance, a CIRE Conglomerate house`;
+      const k = (seen.get(alt) || 0) + 1;
+      seen.set(alt, k);
+      if (k > 1) alt += ` ${k}`;
+      return { abs: ORIGIN + encodeURI(path), alt, ...imageSize(`dist${path}`) };
+    });
+    productImages.set(p.id, pics);
     const description = clip(
       `${p.name}${p.epithet ? `: ${p.epithet}` : "."} From ${tier}, the ${PIECES[s.id]} tier of Sophisticated Ignorance, a CIRE Conglomerate house.${specs.length ? ` ${specs.join(". ")}.` : ""}`
     );
@@ -232,7 +287,24 @@ for (const s of sections) {
               "@type": "CreativeWork",
               name: `${p.name}, ${tier} tier of Sophisticated Ignorance`,
               ...(p.epithet && { description: p.epithet }),
-              ...(image && { image }),
+              ...(pics.length && {
+                image: pics.map((x, n) => ({
+                  "@type": "ImageObject",
+                  contentUrl: x.abs,
+                  url,
+                  name: x.alt,
+                  caption: `${x.alt}. © 2026 CIRE Conglomerate.`,
+                  ...(x.width && x.height && { width: x.width, height: x.height }),
+                  ...(n === 0 && { representativeOfPage: true }),
+                  creator: { "@id": `${ORIGIN}/#org` },
+                  creditText: "Sophisticated Ignorance",
+                  copyrightNotice: "© 2026 CIRE Conglomerate",
+                  copyrightHolder: { "@id": "https://cireconglomerate.com/#org" },
+                  copyrightYear: 2026,
+                  license: "https://cireconglomerate.com/licensing",
+                  acquireLicensePage: "https://cireconglomerate.com/licensing",
+                })),
+              }),
               creator: { "@id": `${ORIGIN}/#org` },
               isPartOf: { "@id": `${tierLink(s)}#webpage` },
             },
@@ -251,7 +323,7 @@ for (const s of sections) {
       },
       body: `<h1>${esc(p.name)}</h1>
       ${p.epithet ? `<p><em>${esc(p.epithet)}</em></p>` : ""}
-      <p>From <a href="${tierLink(s)}">${tier}</a>, the ${PIECES[s.id]} tier of <a href="${ORIGIN}/">Sophisticated Ignorance</a>.</p>
+${pics.map((x) => `      <img src="${esc(x.abs)}" alt="${esc(x.alt)}"${x.width && x.height ? ` width="${x.width}" height="${x.height}"` : ""} loading="lazy">\n`).join("")}      <p>From <a href="${tierLink(s)}">${tier}</a>, the ${PIECES[s.id]} tier of <a href="${ORIGIN}/">Sophisticated Ignorance</a>.</p>
 ${specs.length ? `      <ul>\n${specs.map((x) => `        <li>${esc(x)}</li>`).join("\n")}\n      </ul>` : ""}
       <p>Sophisticated Ignorance: elevated essentials, and contemporary, unconventional design. ${HOUSE}</p>
       ${SOCIAL}`,
@@ -299,13 +371,21 @@ writePage(template, {
 });
 
 // Sitemap: entries already in public/sitemap.xml keep their lastmod; new ones are dated today.
+// Product URLs are dated today too, since their photo lists are new.
 {
   const known = new Map([...readFileSync("public/sitemap.xml", "utf8").matchAll(/<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/g)].map((m) => [m[1], m[2]]));
   const today = new Date().toISOString().slice(0, 10);
   const urls = [`${ORIGIN}/`, `${ORIGIN}/shop`, ...sections.map(tierLink), ...productUrls];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.map((u) => `  <url>\n    <loc>${u}</loc>\n    <lastmod>${known.get(u) || today}</lastmod>\n  </url>`).join("\n")}
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+${urls
+  .map((u) => {
+    const pics = productImages.get(u.slice(`${ORIGIN}/shop/`.length)) || [];
+    const isProduct = productUrls.includes(u);
+    const imgs = isProduct ? pics.map((x) => `\n    <image:image><image:loc>${xmlEsc(x.abs)}</image:loc></image:image>`).join("") : "";
+    return `  <url>\n    <loc>${u}</loc>\n    <lastmod>${(!isProduct && known.get(u)) || today}</lastmod>${imgs}\n  </url>`;
+  })
+  .join("\n")}
 </urlset>
 `;
   writeFileSync("dist/sitemap.xml", xml);
