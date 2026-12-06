@@ -16,6 +16,8 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync } from "node
 import { pathToFileURL } from "node:url";
 
 const ORIGIN = "https://sophisticatedignorance.co";
+// Search copies end with the parent house and the subsidiary, for image search.
+const SEARCH_SUFFIX = "-cire-conglomerate-sophisticated-ignorance";
 const CACHE = "node_modules/.cache/seo-pages";
 
 const PIECES = {
@@ -139,11 +141,11 @@ const tierName = (s) => `${titleCase(s.title.toLowerCase())} (${PIECES[s.id]})`;
 {
   const url = `${ORIGIN}/shop`;
   const description =
-    "Shop Sophisticated Ignorance, a CIRE Conglomerate house: elevated essentials, and contemporary, unconventional design in six tiers from Pawn to King: Foundations, Fortifications, Relics, Dominion, Adornments and Crownworks.";
+    "Shop Sophisticated Ignorance, a CIRE Conglomerate house: high-fashion menswear, and contemporary, unconventional design in six tiers from Pawn to King: Foundations, Fortifications, Relics, Dominion, Adornments and Crownworks.";
   writePage(template, {
     file: "dist/shop.html",
     url,
-    title: "Shop | Sophisticated Ignorance | Six Tiers from Pawn to King",
+    title: "Shop | Six Tiers from Pawn to King | Sophisticated Ignorance | IGNRC",
     description,
     ld: {
       "@context": "https://schema.org",
@@ -160,7 +162,7 @@ const tierName = (s) => `${titleCase(s.title.toLowerCase())} (${PIECES[s.id]})`;
       },
     },
     body: `<h1>Shop Sophisticated Ignorance</h1>
-      <p><strong>Sophisticated Ignorance</strong>: elevated essentials, and contemporary, unconventional design. ${HOUSE}</p>
+      <p><strong>Sophisticated Ignorance</strong>: high-fashion menswear, and contemporary, unconventional design. ${HOUSE}</p>
       <ul>
 ${sections.map((s) => `        <li><a href="${tierLink(s)}">${s.num} ${tierName(s)}: ${titleCase(s.epithet)}</a></li>`).join("\n")}
       </ul>
@@ -179,7 +181,7 @@ for (const s of sections) {
   writePage(template, {
     file: `dist/shop/${s.id}.html`,
     url,
-    title: `${name}: ${titleCase(s.epithet)} | ${PIECES[s.id]} Tier | Sophisticated Ignorance`,
+    title: `${name}: ${titleCase(s.epithet)} | Sophisticated Ignorance | IGNRC`,
     description,
     ld: {
       "@context": "https://schema.org",
@@ -223,7 +225,7 @@ for (const s of sections) {
     body: `<h1>${name}: ${esc(titleCase(s.epithet))}</h1>
       <p>The ${PIECES[s.id]} tier of <a href="${ORIGIN}/">Sophisticated Ignorance</a>. ${esc(about)}</p>
 ${items.length ? `      <ul>\n${items.join("\n")}\n      </ul>` : `      <p>Coming soon.</p>`}
-      <p>Sophisticated Ignorance: elevated essentials, and contemporary, unconventional design. ${HOUSE}</p>
+      <p>Sophisticated Ignorance: high-fashion menswear, and contemporary, unconventional design. ${HOUSE}</p>
       <p>All tiers: ${sections.map((t) => `<a href="${tierLink(t)}">${titleCase(t.title.toLowerCase())}</a>`).join(" · ")}</p>
       ${SOCIAL}`,
   });
@@ -232,6 +234,7 @@ ${items.length ? `      <ul>\n${items.join("\n")}\n      </ul>` : `      <p>Comi
 // /shop/<product>
 const productUrls = [];
 const productImages = new Map();
+const normalizeList = [];
 let colourPages = 0;
 for (const s of sections) {
   const tier = titleCase(s.title.toLowerCase());
@@ -246,6 +249,7 @@ for (const s of sections) {
     const baseName = p.name.replace(/^The\s+/i, "");
     const strip = [p.name, baseName, ...[...colours].sort((a, b) => b.length - a.length)];
     const seen = new Map();
+    const perColour = new Map();
     const pics = photos.map((path, n) => {
       if (!existsSync(`dist${path}`)) throw new Error(`seo_pages: ${path} (${p.id}) not found in dist/`);
       let view = path.split("/").pop().replace(/\.[^.]+$/, "");
@@ -254,16 +258,27 @@ for (const s of sections) {
       // File-name shorthand reads as noise in an alt: "Ext 1" is the exterior, "Int" the interior.
       const WORDS = { ext: "Exterior", rev: "Reverse", int: "Interior", n: "n" };
       view = view.split(" ").map((w) => WORDS[w.toLowerCase()] || w).join(" ");
-      if (!view || /^\d+$/.test(view)) view = `View ${n + 1}`;
       const lower = path.toLowerCase();
       const colour = [...colours]
         .sort((a, b) => b.length - a.length)
         .find((c) => (p.colorwayImages ? lower.includes(`/${c.toLowerCase()}/`) : lower.includes(c.toLowerCase())));
-      let alt = `${p.name}${colour ? ` in ${colour}` : ""}, ${view}: ${tier}, the ${PIECES[s.id]} tier of Sophisticated Ignorance, a CIRE Conglomerate house`;
+      // Number unnamed views within their colour, so "in White, View 1" is White's first photo.
+      const shot = (perColour.get(colour) || 0) + 1;
+      perColour.set(colour, shot);
+      if (!view || /^\d+$/.test(view)) view = `View ${shot}`;
+      let alt = `${p.name}${colour ? ` in ${colour}` : ""}, ${view}: ${tier}, the ${PIECES[s.id]} tier of Sophisticated Ignorance | IGNRC, a CIRE Conglomerate house`;
       const k = (seen.get(alt) || 0) + 1;
       seen.set(alt, k);
       if (k > 1) alt += ` ${k}`;
-      return { abs: ORIGIN + encodeURI(path), alt, ...imageSize(`dist${path}`) };
+      // The photo is a transparent cut-out; search engines get a uniform copy (black,
+      // 1600x2000, same scale) made by tools/normalize_products.py. The shop keeps the original.
+      const seo = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      const base = `/search-images/${p.id}${colour ? `-${seo(colour)}` : ""}-${seo(view)}`;
+      let dest = base;
+      for (let d = 2; normalizeList.some((x) => x.dest === `${dest}${SEARCH_SUFFIX}.jpg`); d++) dest = `${base}-${d}`;
+      // Colourways of one view share a crop and scale in their search copies (see normalize_products.py).
+      normalizeList.push({ src: path, dest: `${dest}${SEARCH_SUFFIX}.jpg`, group: `${p.id}|${seo(view)}` });
+      return { abs: ORIGIN + encodeURI(`${dest}${SEARCH_SUFFIX}.jpg`), alt, width: 1600, height: 2000 };
     });
     productImages.set(p.id, pics);
     const description = clip(
@@ -272,7 +287,7 @@ for (const s of sections) {
     writePage(template, {
       file: `dist/shop/${p.id}.html`,
       url,
-      title: `${p.name} | ${tier} | Sophisticated Ignorance`,
+      title: `${p.name} | ${tier} | Sophisticated Ignorance | IGNRC`,
       description,
       image,
       ld: {
@@ -328,7 +343,7 @@ for (const s of sections) {
       ${p.epithet ? `<p><em>${esc(p.epithet)}</em></p>` : ""}
 ${pics.map((x) => `      <img src="${esc(x.abs)}" alt="${esc(x.alt)}"${x.width && x.height ? ` width="${x.width}" height="${x.height}"` : ""} loading="lazy">\n`).join("")}      <p>From <a href="${tierLink(s)}">${tier}</a>, the ${PIECES[s.id]} tier of <a href="${ORIGIN}/">Sophisticated Ignorance</a>.</p>
 ${specs.length ? `      <ul>\n${specs.map((x) => `        <li>${esc(x)}</li>`).join("\n")}\n      </ul>` : ""}
-      <p>Sophisticated Ignorance: elevated essentials, and contemporary, unconventional design. ${HOUSE}</p>
+      <p>Sophisticated Ignorance: high-fashion menswear, and contemporary, unconventional design. ${HOUSE}</p>
       ${SOCIAL}`,
     });
 
@@ -343,7 +358,7 @@ ${specs.length ? `      <ul>\n${specs.map((x) => `        <li>${esc(x)}</li>`).j
           ? (p.images || []).find((x) => typeof x === "string" && x.toLowerCase().includes(`/${c.toLowerCase()}/`))
           : (p.images || []).find((x) => typeof x === "string" && x.toLowerCase().includes(c.toLowerCase()));
         const colourUrl = `${url}/${slug}`;
-        const colourTitle = `${p.name} in ${c} | ${tier} | Sophisticated Ignorance`;
+        const colourTitle = `${p.name} in ${c} | ${tier} | Sophisticated Ignorance | IGNRC`;
         writePage(template, {
           file: `dist/shop/${p.id}/${slug}.html`,
           url: colourUrl,
@@ -367,8 +382,8 @@ writePage(template, {
   file: "dist/shop/house-of-crowns.html",
   url: `${ORIGIN}/shop/house-of-crowns`,
   canonical: `${ORIGIN}/shop`,
-  title: "House of Crowns | Sophisticated Ignorance",
-  description: "Shop Sophisticated Ignorance, a CIRE Conglomerate house: elevated essentials, and contemporary, unconventional design in six tiers from Pawn to King.",
+  title: "House of Crowns | Sophisticated Ignorance | IGNRC",
+  description: "Shop Sophisticated Ignorance, a CIRE Conglomerate house: high-fashion menswear, and contemporary, unconventional design in six tiers from Pawn to King.",
   ld: { "@context": "https://schema.org", "@type": "WebPage", url: `${ORIGIN}/shop/house-of-crowns`, isPartOf: { "@id": `${ORIGIN}/#website` } },
   body: `<p><a href="${ORIGIN}/shop">Shop Sophisticated Ignorance</a></p>`,
 });
@@ -392,6 +407,7 @@ ${urls
 </urlset>
 `;
   writeFileSync("dist/sitemap.xml", xml);
+  writeFileSync("dist/.normalize.json", JSON.stringify(normalizeList, null, 2) + "\n");
 }
 
 console.log(`seo_pages: wrote /shop, ${sections.length} tier pages, ${productUrls.length} product pages, ${colourPages} colour pages and sitemap.xml`);

@@ -120,6 +120,11 @@
         &::selection {
             background: transparent;
         }
+
+        // The words are not in the bundle: a same-length placeholder is drawn and blurred.
+        &[data-mask]::before {
+            content: attr(data-mask);
+        }
     }
 
     .main-container {

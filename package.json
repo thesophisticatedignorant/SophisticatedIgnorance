@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5181",
-    "build": "vite build && node seo_pages.mjs",
+    "build": "vite build && node seo_pages.mjs && python3 tools/normalize_products.py",
     "lint": "eslint .",
     "preview": "vite preview",
-    "deploy": "npm run build && firebase deploy --only hosting",
+    "deploy": "npm run build && npx -y firebase-tools deploy --only hosting && node tools/indexnow.mjs sophisticatedignorance.co",
     "deploy:rules": "firebase deploy --only firestore"
   },
   "dependencies": {

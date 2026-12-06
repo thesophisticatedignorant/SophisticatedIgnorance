@@ -322,7 +322,7 @@ export const sections = [
         num: '04',
         id: 'dominion',
         image: '/dominion.svg',
-        body: <>DOMINION REPRESENTS PROGRESSION THROUGH MOTION. <span className="redacted-text">FOOTWEAR</span> ENGINEERED FOR ELEVATION, <span className="redacted-text">DESIGNED TO COMMAND EVERY STEP</span>. EACH PIECE IN THIS TIER SYMBOLIZES FORWARD MOMENTUM.</>,
+        body: <>DOMINION REPRESENTS PROGRESSION THROUGH MOTION. <span className="redacted-text" aria-hidden="true" data-mask="MNORTVAE" /> ENGINEERED FOR ELEVATION, <span className="redacted-text" aria-hidden="true" data-mask="RLEMVATO NE SOLRAEN TVMNE ROAL" />. EACH PIECE IN THIS TIER SYMBOLIZES FORWARD MOMENTUM.</>,
         comingSoon: true,
         products: []
     },
@@ -332,7 +332,7 @@ export const sections = [
         num: '05',
         id: 'adornments',
         image: '/adornments.svg',
-        body: <>ADORNMENTS EMBODIES REFINEMENT THROUGH SUBTLETY. <span className="redacted-text">ACCESSORIES THAT</span> COMMAND ATTENTION WITHOUT EXCESS. EACH PIECE IN THIS TIER CELEBRATES INTENTION. WHERE THE DETAILS EVOKE DOMINANCE.</>,
+        body: <>ADORNMENTS EMBODIES REFINEMENT THROUGH SUBTLETY. <span className="redacted-text" aria-hidden="true" data-mask="MOTRELNAVES OREN" /> COMMAND ATTENTION WITHOUT EXCESS. EACH PIECE IN THIS TIER CELEBRATES INTENTION. WHERE THE DETAILS EVOKE DOMINANCE.</>,
         comingSoon: true,
         products: []
     },
@@ -350,6 +350,12 @@ export const sections = [
                 epithet: 'Heritage in woven form.',
                 price: '950',
                 colors: ['Jet Black'],
+                images: [
+                    '/Ghost Mannequins/Crownworks/The Heir/Jet Black/Heir Jet Black Front.webp',
+                    '/Ghost Mannequins/Crownworks/The Heir/Jet Black/Heir Jet Black Int.webp',
+                    '/Ghost Mannequins/Crownworks/The Heir/Jet Black/Heir Jet Black Pants.webp'
+                ],
+                colorwayImages: true,
                 suitSizing: {
                     fits: ['Extra Slim', 'Slim', 'Classic', 'Relaxed'],
                     jacketFits: ['Short', 'Regular', 'Long'],
@@ -366,7 +372,8 @@ export const sections = [
                             'Double-breasted construction with notch lapels, flap pockets, and center-back vent',
                             'Virgin Wool / Polyester / Spandex blend',
                             'Fully lined interior for structure and longevity',
-                            'Dry clean only • Imported'
+                            'Dry clean only',
+                            'Imported'
                         ]
                     },
                     {
@@ -377,7 +384,8 @@ export const sections = [
                             'Hook-and-bar closure, zip fly, buttoned back welt pockets, and slant hand pockets',
                             'Virgin Wool / Polyester / Spandex blend',
                             'Fully lined interior for comfort',
-                            'Dry clean only • Imported'
+                            'Dry clean only',
+                            'Imported'
                         ]
                     }
                 ]
@@ -392,6 +400,15 @@ export const sections = [
                     '/Ghost Mannequins/Crownworks/The Standard/Chalk Grey/Standard Chalk Grey Front.webp',
                     '/Ghost Mannequins/Crownworks/The Standard/Chalk Grey/Standard Chalk Grey Int.webp',
                     '/Ghost Mannequins/Crownworks/The Standard/Chalk Grey/Standard Chalk Grey Pants.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Zenith Blue/Standard Zenith Blue Front.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Zenith Blue/Standard Zenith Blue Int.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Zenith Blue/Standard Zenith Blue Pants.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Agate Grey/Standard Agate Grey Front.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Agate Grey/Standard Agate Grey Int.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Agate Grey/Standard Agate Grey Pants.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Dark Sea Blue/Standard Dark Sea Blue Front.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Dark Sea Blue/Standard Dark Sea Blue Int.webp',
+                    '/Ghost Mannequins/Crownworks/The Standard/Dark Sea Blue/Standard Dark Sea Blue Pants.webp',
                     '/Ghost Mannequins/Crownworks/The Standard/Jet Black/Standard Jet Black Front.webp',
                     '/Ghost Mannequins/Crownworks/The Standard/Jet Black/Standard Jet Black Int.webp',
                     '/Ghost Mannequins/Crownworks/The Standard/Jet Black/Standard Jet Black Pants.webp'
@@ -413,7 +430,8 @@ export const sections = [
                             'Notch lapels, 2 button front, long sleeves with button cuffs, flap hand pockets, center back vent',
                             'Lined for added durability',
                             'Virgin Wool / Polyester / Spandex',
-                            'Dry clean only • Imported'
+                            'Dry clean only',
+                            'Imported'
                         ]
                     },
                     {
@@ -423,7 +441,8 @@ export const sections = [
                             'Extra slim fit, sits low on the waist, more fitted through the thigh',
                             'Hook and bar closure, zip fly, buttoned back welt pockets, slant hand pockets',
                             'Virgin Wool / Polyester / Spandex',
-                            'Dry clean only • Imported'
+                            'Dry clean only',
+                            'Imported'
                         ]
                     }
                 ]
@@ -467,7 +486,8 @@ export const sections = [
                             'Wrinkle-resistant wool blend with controlled stretch for uncompromised form',
                             'Notch lapels, two-button front, flap pockets, and center-back vent',
                             'Virgin Wool / Polyester / Spandex blend',
-                            'Dry clean only • Imported'
+                            'Dry clean only',
+                            'Imported'
                         ]
                     },
                     {
@@ -477,7 +497,8 @@ export const sections = [
                             'Full button front, slant x  welt pockets, and adjustable slide-back tab',
                             'Fully lined interior for durability and structure',
                             'Virgin Wool / Polyester / Spandex blend',
-                            'Dry clean only • Imported'
+                            'Dry clean only',
+                            'Imported'
                         ]
                     },
                     {
@@ -487,7 +508,8 @@ export const sections = [
                             'Low-rise waist, tapered thigh, hook-and-bar closure, buttoned welt pockets',
                             'Fully lined for comfort and longevity',
                             'Virgin Wool / Polyester / Spandex blend',
-                            'Dry clean only • Imported'
+                            'Dry clean only',
+                            'Imported'
                         ]
                     }
                 ]

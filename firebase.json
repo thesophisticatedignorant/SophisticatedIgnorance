@@ -35,6 +35,24 @@
             "value": "public, max-age=604800"
           }
         ]
+      },
+      {
+        "source": "/Ghost Mannequins/**",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex"
+          }
+        ]
+      },
+      {
+        "source": "/favicon*",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex"
+          }
+        ]
       }
     ],
     "redirects": [
